@@ -196,6 +196,7 @@
       <div class="flex items-start gap-2">
         <canvas id="minimapCanvas" width="96" height="68" class="hidden md:block hud-pill rounded-2xl p-1"></canvas>
         <div class="pointer-events-auto flex items-center gap-1.5">
+          <button id="btnMusic" type="button" class="kart-btn hud-pill w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-lg sm:text-xl" title="Musique">🎵</button>
           <button id="btnAudio" type="button" class="kart-btn hud-pill w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-lg sm:text-xl" title="Son">🔊</button>
           <button id="btnFullscreen" type="button" class="kart-btn hud-pill w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-lg sm:text-xl" title="Plein écran (F)">⛶</button>
           <button id="btnPause" type="button" class="kart-btn hud-pill w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-lg sm:text-xl" title="Pause (P)">⏸️</button>
@@ -247,6 +248,9 @@
           </div>
         </div>
         <div class="flex items-center gap-2">
+          <button id="menuMusicBtn" type="button" class="kart-btn rounded-xl px-3 py-2 bg-white/15 border border-white/25 text-sm font-bold flex items-center gap-1.5">
+            <span>🎵</span> <span class="hidden sm:inline">Musique</span>
+          </button>
           <button id="menuAudioBtn" type="button" class="kart-btn rounded-xl px-3 py-2 bg-white/15 border border-white/25 text-sm font-bold flex items-center gap-1.5">
             <span>🔊</span> <span class="hidden sm:inline">Son</span>
           </button>
@@ -703,6 +707,64 @@
     const sound = new SoundEngine();
 
     // =========================================================================
+    // CHIPTUNE MUSIC SEQUENCER (3 upbeat melodies, zero external files)
+    // =========================================================================
+    const MUSIC_MELODIES = [
+      // 0: Prairie Soleil — joyful sunny major theme (C / F / G)
+      {
+        bpm: 138,
+        lead: [523, 659, 784, 659, 880, 784, 659, 587, 523, 659, 784, 1046, 988, 784, 659, 0,
+               698, 880, 1046, 880, 784, 659, 587, 659, 784, 880, 784, 659, 587, 523, 0, 523],
+        bass: [262, 0, 262, 330, 349, 0, 349, 262, 262, 0, 330, 392, 392, 0, 247, 196,
+               175, 0, 220, 262, 262, 0, 330, 262, 196, 0, 247, 294, 262, 0, 196, 262]
+      },
+      // 1: Plage Cocotier — bouncy tropical groove
+      {
+        bpm: 142,
+        lead: [659, 0, 784, 880, 0, 784, 659, 587, 659, 784, 988, 0, 880, 784, 659, 0,
+               587, 0, 698, 880, 0, 784, 659, 523, 587, 659, 784, 0, 659, 523, 0, 523],
+        bass: [262, 330, 0, 392, 262, 0, 330, 262, 294, 349, 0, 440, 294, 0, 349, 294,
+               196, 247, 0, 294, 196, 0, 247, 196, 262, 330, 0, 392, 262, 0, 196, 262]
+      },
+      // 2: Circuit Arc-en-ciel — sparkling fast synthwave arcade theme
+      {
+        bpm: 152,
+        lead: [659, 784, 988, 1318, 1174, 988, 784, 988, 880, 1046, 1318, 1568, 1318, 1046, 880, 1046,
+               784, 988, 1174, 1480, 1318, 1174, 988, 784, 659, 784, 988, 1174, 1046, 988, 784, 0],
+        bass: [165, 247, 330, 247, 165, 247, 330, 247, 175, 262, 349, 262, 175, 262, 349, 262,
+               196, 294, 392, 294, 196, 294, 392, 294, 165, 247, 330, 392, 330, 247, 196, 165]
+      }
+    ];
+
+    class MusicPlayer {
+      constructor() {
+        this.enabled = true;
+        this.step = 0;
+        this.timer = 0;
+      }
+      setEnabled(val) { this.enabled = val; }
+      update(dt, trackIdx, active, isStar) {
+        if (!this.enabled || !sound.enabled || !active) return;
+        const m = MUSIC_MELODIES[trackIdx % MUSIC_MELODIES.length];
+        const stepDur = (60 / (m.bpm * (isStar ? 1.24 : 1.0))) / 2;
+        this.timer += dt;
+        if (this.timer >= stepDur) {
+          this.timer -= stepDur;
+          const idx = this.step % m.lead.length;
+          const leadNote = m.lead[idx];
+          const bassNote = m.bass[idx];
+          const ctx = sound.ensure();
+          if (ctx) {
+            if (leadNote > 0) sound.tone(leadNote * (isStar ? 1.12 : 1), stepDur * 0.85, trackIdx === 2 ? 'square' : 'triangle', 0.032);
+            if (bassNote > 0) sound.tone(bassNote, stepDur * 0.78, 'sine', 0.036);
+          }
+          this.step = (this.step + 1) % m.lead.length;
+        }
+      }
+    }
+    const music = new MusicPlayer();
+
+    // =========================================================================
     // DOM & STATE
     // =========================================================================
     const canvas = document.getElementById('gameCanvas');
@@ -738,6 +800,8 @@
       ctrlBrake: document.getElementById('ctrlBrake'),
       ctrlItem: document.getElementById('ctrlItem'),
       toggleTouch: document.getElementById('toggleTouch'),
+      btnMusic: document.getElementById('btnMusic'),
+      menuMusicBtn: document.getElementById('menuMusicBtn'),
       btnAudio: document.getElementById('btnAudio'),
       menuAudioBtn: document.getElementById('menuAudioBtn'),
       finishTitle: document.getElementById('finishTitle'),
@@ -1532,6 +1596,7 @@
       el.hudSpeedFill.style.width = `${clamp(kmh / 185 * 100, 0, 100)}%`;
 
       sound.updateEngine(speedRatio, true, isBoosting);
+      music.update(dt, selectedTrack, true, player.starTimer > 0);
     }
 
     function PLAYER_Z_REF() { return playerZ; }
@@ -2399,6 +2464,30 @@
       // Character Driver (rear-view cartoon art!)
       drawDriver(car, steerShift * 0.6, -h * 0.58, w, flutter);
 
+      // Floating Golden Crown above the 1st-place leader!
+      if ((state === 'racing' || state === 'finished') && car.rank === 1 && w > 28) {
+        const cy = -h * 1.18 + Math.sin(animTime * 6) * h * 0.05;
+        ctx.save();
+        ctx.translate(steerShift * 0.6, cy);
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = Math.max(1.2, w * 0.016);
+        const cw = w * 0.16;
+        const ch = w * 0.10;
+        ctx.beginPath();
+        ctx.moveTo(-cw, ch * 0.5);
+        ctx.lineTo(-cw * 1.08, -ch * 0.55);
+        ctx.lineTo(-cw * 0.38, ch * 0.05);
+        ctx.lineTo(0, -ch * 0.85);
+        ctx.lineTo(cw * 0.38, ch * 0.05);
+        ctx.lineTo(cw * 1.08, -ch * 0.55);
+        ctx.lineTo(cw, ch * 0.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Drift sparks
       if (isPlayer && car.driftCharge > 0.1) {
         const sparkColor = car.driftCharge > 0.85 ? '#fb923c' : '#38bdf8';
@@ -2495,6 +2584,50 @@
           ctx.beginPath(); ctx.arc(x, y, 2.6 * a.s, 0, Math.PI * 2); ctx.fill();
         }
       });
+
+      // Wildlife: Soaring birds / seagulls (Day tracks) or Shooting stars (Rainbow Road)
+      if (!track.stars) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 4; i++) {
+          const bx = ((i * 0.27 + animTime * (0.032 + i * 0.008)) % 1.2 - 0.1) * width;
+          const by = height * (0.12 + (i % 3) * 0.065) + Math.sin(animTime * 2 + i) * 10;
+          const wing = Math.sin(animTime * 7 + i * 1.7) * 5;
+          ctx.beginPath();
+          ctx.moveTo(bx - 10, by - wing);
+          ctx.quadraticCurveTo(bx - 4, by - 5, bx, by);
+          ctx.quadraticCurveTo(bx + 4, by - 5, bx + 10, by - wing);
+          ctx.stroke();
+        }
+      } else {
+        // Periodic sparkling shooting star
+        const phase = (animTime * 0.45) % 3.2;
+        if (phase < 0.7) {
+          const t = phase / 0.7;
+          const sx = width * (0.85 - t * 0.65);
+          const sy = height * (0.06 + t * 0.28);
+          const sg = ctx.createLinearGradient(sx, sy, sx + 70, sy - 30);
+          sg.addColorStop(0, 'rgba(255,255,255,0.95)');
+          sg.addColorStop(1, 'rgba(192,132,252,0)');
+          ctx.strokeStyle = sg;
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + 70, sy - 30); ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      // Subtle atmospheric sun lens flare
+      const sunX = ((0.76 - skyOffset * 0.55) % 1 + 1) % 1 * width;
+      const sunY = height * 0.16;
+      const cx = width / 2, cy = height / 2;
+      const vx = cx - sunX, vy = cy - sunY;
+      [{ f: 0.45, r: 22, c: 'rgba(254, 240, 138, 0.14)' }, { f: 0.9, r: 12, c: 'rgba(56, 189, 248, 0.12)' }, { f: 1.35, r: 34, c: 'rgba(244, 114, 182, 0.08)' }].forEach(fl => {
+        ctx.fillStyle = fl.c;
+        ctx.beginPath(); ctx.arc(sunX + vx * fl.f, sunY + vy * fl.f, fl.r, 0, Math.PI * 2); ctx.fill();
+      });
+
       ctx.restore();
     }
 
@@ -2503,12 +2636,19 @@
       const boosting = player.boostTimer > 0 || player.starTimer > 0;
       if (!boosting) return;
       ctx.save();
-      ctx.strokeStyle = player.starTimer > 0 ? 'rgba(255,255,255,0.6)' : 'rgba(254,240,138,0.58)';
+      // Turbo screen-edge vignette glow
+      const vg = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.30, width / 2, height / 2, Math.max(width, height) * 0.65);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, player.starTimer > 0 ? 'rgba(236, 72, 153, 0.32)' : 'rgba(250, 204, 21, 0.28)');
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.strokeStyle = player.starTimer > 0 ? 'rgba(255,255,255,0.65)' : 'rgba(254,240,138,0.6)';
       ctx.lineWidth = 3.2;
-      for (let i = 0; i < 18; i++) {
-        const angle = (i / 18) * Math.PI * 2 + Math.sin(animTime * 22 + i) * 0.08;
-        const r1 = Math.min(width, height) * 0.33;
-        const r2 = Math.max(width, height) * 0.72;
+      for (let i = 0; i < 20; i++) {
+        const angle = (i / 20) * Math.PI * 2 + Math.sin(animTime * 22 + i) * 0.08;
+        const r1 = Math.min(width, height) * 0.32;
+        const r2 = Math.max(width, height) * 0.74;
         ctx.beginPath();
         ctx.moveTo(width / 2 + Math.cos(angle) * r1, height / 2 + Math.sin(angle) * r1);
         ctx.lineTo(width / 2 + Math.cos(angle) * r2, height / 2 + Math.sin(angle) * r2);
@@ -2633,6 +2773,12 @@
       if (state === 'racing') { state = 'paused'; el.pauseOverlay.classList.remove('hidden'); }
       else if (state === 'paused') { state = 'racing'; el.pauseOverlay.classList.add('hidden'); }
     }
+    function toggleMusic() {
+      const next = !music.enabled;
+      music.setEnabled(next);
+      el.btnMusic.textContent = next ? '🎵' : '🔕';
+      el.menuMusicBtn.innerHTML = `<span>${next ? '🎵' : '🔕'}</span> <span class="hidden sm:inline">${next ? 'Musique' : 'Sans zik'}</span>`;
+    }
     function toggleAudio() {
       const next = !sound.enabled;
       sound.setEnabled(next);
@@ -2675,6 +2821,8 @@
     document.getElementById('btnMenuPause').addEventListener('click', goToMenu);
     document.getElementById('btnPlayAgain').addEventListener('click', () => setupRace(true));
     document.getElementById('btnBackMenu').addEventListener('click', goToMenu);
+    el.btnMusic.addEventListener('click', toggleMusic);
+    el.menuMusicBtn.addEventListener('click', toggleMusic);
     el.btnAudio.addEventListener('click', toggleAudio);
     el.menuAudioBtn.addEventListener('click', toggleAudio);
     document.getElementById('btnFullscreen').addEventListener('click', toggleFullscreen);
